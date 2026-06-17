@@ -1,0 +1,373 @@
+{% extends "layout.html" %}
+
+{% block title %}数据看板{% endblock %}
+
+{% block head %}
+<!-- 引入 Chart.js 用于商业化多维图表渲染 -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">近期业务数据洞察</h1>
+    <button id="btn-open-analyze-modal" class="btn" style="width: auto;">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="18" height="18" style="vertical-align: middle;">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+        配置 AIGC 分析引擎
+    </button>
+</div>
+
+<!-- 顶层 KPI 统计大屏 -->
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div>
+            <div class="kpi-title">累计采集日志</div>
+            <div class="kpi-value">{{ kpi_total_logs }} 条</div>
+        </div>
+        <div class="kpi-desc">全量原始读者行为轨迹归档记录</div>
+    </div>
+    <div class="kpi-card kpi-duration">
+        <div>
+            <div class="kpi-title">平均停留时长</div>
+            <div class="kpi-value">{{ kpi_avg_duration }} 秒</div>
+        </div>
+        <div class="kpi-desc">读者单次访问内容的平均有效时间</div>
+    </div>
+    <div class="kpi-card kpi-bounce">
+        <div>
+            <div class="kpi-title">平台平均跳出率</div>
+            <div class="kpi-value">{{ kpi_avg_bounce }}%</div>
+        </div>
+        <div class="kpi-desc">访问单页即离开的用户占比指标</div>
+    </div>
+    <div class="kpi-card kpi-report">
+        <div>
+            <div class="kpi-title">覆盖内容分区</div>
+            <div class="kpi-value">{{ kpi_categories }} 个</div>
+        </div>
+        <div class="kpi-desc">当前日志中涉及的读者兴趣频道数</div>
+    </div>
+</div>
+
+<div id="dashboard-alert" class="alert"></div>
+
+<!-- 多维图表层 -->
+<div class="chart-grid">
+    <div class="card chart-card">
+        <div class="card-header">
+            <h2 class="card-title">读者兴趣类别分布占比</h2>
+        </div>
+        <div class="card-body" style="position: relative; height: 260px;">
+            <canvas id="categoryDistributionChart"></canvas>
+        </div>
+    </div>
+    <div class="card chart-card">
+        <div class="card-header">
+            <h2 class="card-title">各频道读者停留时长对比 (秒)</h2>
+        </div>
+        <div class="card-body" style="position: relative; height: 260px;">
+            <canvas id="categoryDurationChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">AIGC 智能分析报告归档</h2>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>报告名称</th>
+                        <th>生成时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in reports %}
+                    <tr>
+                        <td style="font-weight: 600;">{{ r.report_name }}</td>
+                        <td>{{ r.generation_time }}</td>
+                        <td>
+                            <a href="{{ url_for('view_report', report_id=r.id) }}" class="btn btn-secondary" style="width:auto;padding:0.4rem 1rem;font-size:0.85rem;">查看报告</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="3" style="text-align: center; color: var(--text-muted); padding: 2rem;">暂无智能报告，请上传数据后点击上方配置并生成。</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">近期读者访问原始日志 (Top 10)</h2>
+        <a href="{{ url_for('view_logs') }}" class="btn btn-secondary" style="width: auto; padding: 0.4rem 1rem; font-size: 0.85rem;">管理全量数据</a>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>读者ID</th>
+                        <th>访问内容标题</th>
+                        <th>内容分类</th>
+                        <th>停留时长(秒)</th>
+                        <th>页面跳出率</th>
+                        <th>访问时间</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in logs %}
+                    <tr>
+                        <td style="font-family: monospace; font-weight: 600;">{{ log.reader_id }}</td>
+                        <td>{{ log.content_title }}</td>
+                        <td>
+                            {% if log.category == '科技' %}
+                            <span class="tag tag-tech">{{ log.category }}</span>
+                            {% elif log.category == '历史' %}
+                            <span class="tag tag-history">{{ log.category }}</span>
+                            {% elif log.category == '教育' %}
+                            <span class="tag tag-edu">{{ log.category }}</span>
+                            {% else %}
+                            <span class="tag">{{ log.category }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ log.duration_seconds }} 秒</td>
+                        <td style="color: {% if log.bounce_rate > 0.5 %}var(--danger-color){% else %}var(--success-color){% endif %}; font-weight: 500;">
+                            {{ (log.bounce_rate * 100)|round(1) }}%
+                        </td>
+                        <td>{{ log.visit_time }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem;">暂无阅读行为原始日志，请前往数据导入。</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- AIGC 分析引擎参数配置模态框 -->
+<div id="analyze-modal" class="modal-overlay">
+    <div class="modal-container">
+        <div class="modal-header">
+            <h3 class="modal-title">AIGC 行为深度语义分析参数配置</h3>
+            <button class="modal-close" id="btn-close-modal">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="20" height="20">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label for="select-model">模型引擎选择</label>
+                <select id="select-model" class="form-control">
+                    <option value="qwen-turbo">通义千问 (Qwen-Turbo) - 推荐标准版</option>
+                    <option value="qwen-plus">通义千问 (Qwen-Plus) - 专业精细分析版</option>
+                    <option value="qwen-max">通义千问 (Qwen-Max) - 复杂推理大模型版</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>分析调优侧重点</label>
+                <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.25rem;">
+                    <label style="font-weight: normal; display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        <input type="radio" name="focus-area" value="comprehensive" checked style="width: auto;">
+                        <span>综合运营画像 (推荐内容策略与页面指标综合诊断)</span>
+                    </label>
+                    <label style="font-weight: normal; display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        <input type="radio" name="focus-area" value="content" style="width: auto;">
+                        <span>偏向内容优化 (推荐流比重调整、品类内容吸引策略)</span>
+                    </label>
+                    <label style="font-weight: normal; display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        <input type="radio" name="focus-area" value="experience" style="width: auto;">
+                        <span>偏向阅读体验 (文章跳出控制、首屏排版布局及视效改进)</span>
+                    </label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="custom-prompt">附加个性化约束指令 (可选)</label>
+                <textarea id="custom-prompt" class="form-control" rows="3" placeholder="例如：倾向于向年轻读者推荐轻量短文，或在分析中加强教育垂直频道的权重约束。" style="resize: none; font-family: inherit;"></textarea>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" id="btn-cancel-analyze" style="width: auto;">取消</button>
+            <button class="btn" id="btn-submit-analyze" style="width: auto;">启动 AIGC 分析</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // 渲染多维商业图表
+    document.addEventListener("DOMContentLoaded", function() {
+        const catDistribution = {{ cat_distribution | safe }};
+        const catDuration = {{ cat_duration | safe }};
+        
+        // 类别占比饼图
+        const categories = Object.keys(catDistribution);
+        const distributionCounts = Object.values(catDistribution);
+        
+        if (categories.length > 0) {
+            new Chart(document.getElementById('categoryDistributionChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: categories,
+                    datasets: [{
+                        data: distributionCounts,
+                        backgroundColor: [
+                            '#3b82f6', // 蓝色
+                            '#10b981', // 绿色
+                            '#f59e0b', // 黄色
+                            '#ef4444', // 红色
+                            '#8b5cf6'  // 紫色
+                        ],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: {
+                                boxWidth: 12,
+                                font: {
+                                    family: "'Outfit', 'Inter', sans-serif",
+                                    size: 11
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // 停留时长对比柱状图
+            const durationVals = categories.map(cat => catDuration[cat] || 0);
+            new Chart(document.getElementById('categoryDurationChart'), {
+                type: 'bar',
+                data: {
+                    labels: categories,
+                    datasets: [{
+                        label: '平均停留时间 (秒)',
+                        data: durationVals,
+                        backgroundColor: 'rgba(59, 130, 246, 0.85)',
+                        borderColor: '#3b82f6',
+                        borderWidth: 1,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: {
+                                color: '#f1f5f9'
+                            },
+                            ticks: {
+                                font: {
+                                    family: "'Outfit', 'Inter', sans-serif",
+                                    size: 11
+                                }
+                            }
+                        },
+                        x: {
+                            grid: {
+                                display: false
+                            },
+                            ticks: {
+                                font: {
+                                    family: "'Outfit', 'Inter', sans-serif",
+                                    size: 11
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    // 模态框控制
+    const modal = document.getElementById('analyze-modal');
+    const openBtn = document.getElementById('btn-open-analyze-modal');
+    const closeBtn = document.getElementById('btn-close-modal');
+    const cancelBtn = document.getElementById('btn-cancel-analyze');
+    const submitBtn = document.getElementById('btn-submit-analyze');
+    
+    function toggleModal(show) {
+        modal.style.display = show ? 'flex' : 'none';
+    }
+    
+    openBtn.addEventListener('click', () => toggleModal(true));
+    closeBtn.addEventListener('click', () => toggleModal(false));
+    cancelBtn.addEventListener('click', () => toggleModal(false));
+    
+    // 异步提交 AIGC 分析
+    submitBtn.addEventListener('click', function() {
+        const selectedModel = document.getElementById('select-model').value;
+        const selectedFocus = document.querySelector('input[name="focus-area"]:checked').value;
+        const customPrompt = document.getElementById('custom-prompt').value;
+        
+        const originalText = submitBtn.innerHTML;
+        submitBtn.innerHTML = '正在深度语义分析中...';
+        submitBtn.disabled = true;
+        
+        const alertBox = document.getElementById('dashboard-alert');
+        alertBox.style.display = 'none';
+        
+        fetch('/api/analyze', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: selectedModel,
+                focus_area: selectedFocus,
+                custom_prompt: customPrompt
+            })
+        })
+        .then(res => res.json().then(data => ({status: res.status, body: data})))
+        .then(res => {
+            submitBtn.innerHTML = originalText;
+            submitBtn.disabled = false;
+            toggleModal(false);
+            
+            if(res.status === 200 && res.body.status === 'success') {
+                window.location.href = '/report/' + res.body.report_id;
+            } else {
+                alertBox.className = 'alert alert-error';
+                alertBox.textContent = res.body.message || '分析失败，请检查数据完整性';
+                alertBox.style.display = 'flex';
+            }
+        })
+        .catch(err => {
+            submitBtn.innerHTML = originalText;
+            submitBtn.disabled = false;
+            toggleModal(false);
+            alertBox.className = 'alert alert-error';
+            alertBox.textContent = '系统网络请求异常，请稍后再试';
+            alertBox.style.display = 'flex';
+        });
+    });
+</script>
+{% endblock %}

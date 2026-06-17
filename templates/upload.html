@@ -1,0 +1,77 @@
+{% extends "layout.html" %}
+
+{% block title %}数据导入{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">行为日志数据导入</h1>
+</div>
+
+<div class="card" style="max-width: 600px;">
+    <div class="card-header">
+        <h2 class="card-title">上传日志文件</h2>
+    </div>
+    <div class="card-body">
+        <div id="upload-alert" class="alert"></div>
+        <form id="upload-form">
+            <div class="form-group">
+                <label for="dataFile">请选择要导入的数据文件 (支持 .csv 或 .json 格式)</label>
+                <input type="file" id="dataFile" name="file" class="form-control" accept=".csv,.json" required style="padding: 0.5rem; background: #f9fafb;">
+                <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem;">
+                    数据需包含字段：reader_id, content_title, category, duration_seconds, bounce_rate
+                </p>
+            </div>
+            <button type="submit" class="btn" id="btn-upload">开始导入</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.getElementById('upload-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const fileInput = document.getElementById('dataFile');
+        if (fileInput.files.length === 0) return;
+        
+        const btn = document.getElementById('btn-upload');
+        const alertBox = document.getElementById('upload-alert');
+        
+        btn.textContent = '数据解析与导入中...';
+        btn.disabled = true;
+        alertBox.style.display = 'none';
+        
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+        
+        fetch('/upload', {
+            method: 'POST',
+            body: formData
+        })
+        .then(res => res.json().then(data => ({status: res.status, body: data})))
+        .then(res => {
+            btn.textContent = '开始导入';
+            btn.disabled = false;
+            
+            if(res.status === 200 && res.body.status === 'success') {
+                alertBox.className = 'alert alert-success';
+                alertBox.textContent = res.body.message;
+                alertBox.style.display = 'block';
+                document.getElementById('upload-form').reset();
+            } else {
+                alertBox.className = 'alert alert-error';
+                alertBox.textContent = res.body.message || '导入失败，请检查文件格式';
+                alertBox.style.display = 'block';
+            }
+        })
+        .catch(err => {
+            btn.textContent = '开始导入';
+            btn.disabled = false;
+            alertBox.className = 'alert alert-error';
+            alertBox.textContent = '网络异常，无法完成文件上传';
+            alertBox.style.display = 'block';
+        });
+    });
+</script>
+{% endblock %}

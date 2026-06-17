@@ -1,0 +1,265 @@
+{% extends "layout.html" %}
+
+{% block title %}日志管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">行为日志数据管理</h1>
+    <button id="btn-open-add-modal" class="btn" style="width: auto;">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="18" height="18" style="vertical-align: middle;">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+        </svg>
+        手动录入行为数据
+    </button>
+</div>
+
+<!-- 过滤搜索工具条 -->
+<div class="toolbar">
+    <div class="toolbar-form">
+        <div class="toolbar-group" style="flex: 2;">
+            <label for="search-input">模糊检索</label>
+            <input type="text" id="search-input" class="form-control" placeholder="输入读者ID或访问内容标题进行过滤..." autocomplete="off">
+        </div>
+        <div class="toolbar-group">
+            <label for="filter-category">频道品类</label>
+            <select id="filter-category" class="form-control">
+                <option value="">全部频道</option>
+                <option value="科技">科技频道</option>
+                <option value="历史">历史频道</option>
+                <option value="教育">教育频道</option>
+            </select>
+        </div>
+        <div style="flex-shrink: 0;">
+            <button id="btn-search" class="btn" style="width: auto; padding: 0.8rem 2rem;">筛选数据</button>
+        </div>
+    </div>
+</div>
+
+<div id="logs-alert" class="alert"></div>
+
+<!-- 日志数据表格卡片 -->
+<div class="card">
+    <div class="card-body" style="padding: 0;">
+        <div class="table-responsive">
+            <table class="data-table" id="logs-table">
+                <thead>
+                    <tr>
+                        <th>读者ID</th>
+                        <th>访问内容标题</th>
+                        <th>所属频道</th>
+                        <th>停留时长</th>
+                        <th>页面跳出率</th>
+                        <th>访问时间</th>
+                    </tr>
+                </thead>
+                <tbody id="logs-tbody">
+                    <!-- 异步填充 -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 分页控件 -->
+<div class="pagination" id="logs-pagination">
+    <!-- 动态渲染 -->
+</div>
+
+<!-- 手动录入日志模态框 -->
+<div id="add-log-modal" class="modal-overlay">
+    <div class="modal-container">
+        <div class="modal-header">
+            <h3 class="modal-title">手动录入读者行为日志</h3>
+            <button class="modal-close" id="btn-close-add-modal">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="20" height="20">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+        <form id="add-log-form">
+            <div class="modal-body">
+                <div id="add-alert" class="alert"></div>
+                <div class="form-group">
+                    <label for="input-reader-id">读者识别号 (Reader ID)</label>
+                    <input type="text" id="input-reader-id" class="form-control" required placeholder="如：U-10028" autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label for="input-content-title">阅读文章/内容标题</label>
+                    <input type="text" id="input-content-title" class="form-control" required placeholder="如：探索未来的深度学习在工业界演化" autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label for="select-category">归属频道品类</label>
+                    <select id="select-category" class="form-control" required>
+                        <option value="科技">科技</option>
+                        <option value="历史">历史</option>
+                        <option value="教育">教育</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="input-duration">访问停留时长 (单位：秒)</label>
+                    <input type="number" id="input-duration" class="form-control" required min="1" placeholder="如：320" autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label for="input-bounce">页面跳出情况 (Bounce Rate，0.0 至 1.0)</label>
+                    <input type="number" id="input-bounce" class="form-control" required min="0" max="1" step="0.01" placeholder="如跳出填 1，未跳出填 0，或填写比率值" autocomplete="off">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="btn-cancel-add" style="width: auto;">取消</button>
+                <button type="submit" class="btn" id="btn-submit-add" style="width: auto;">确认提交入库</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentPage = 1;
+    const limit = 10;
+
+    function fetchLogs(page = 1) {
+        const search = document.getElementById('search-input').value;
+        const category = document.getElementById('filter-category').value;
+        const tbody = document.getElementById('logs-tbody');
+        const pagin = document.getElementById('logs-pagination');
+        
+        fetch(`/api/logs?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&category=${encodeURIComponent(category)}`)
+        .then(res => res.json())
+        .then(res => {
+            if (res.status === 'success') {
+                currentPage = res.pagination.page;
+                
+                // 渲染表格
+                tbody.innerHTML = '';
+                if (res.data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem;">没有检索到符合条件的日志数据</td></tr>';
+                } else {
+                    res.data.forEach(log => {
+                        let tagClass = '';
+                        if (log.category === '科技') tagClass = 'tag-tech';
+                        else if (log.category === '历史') tagClass = 'tag-history';
+                        else if (log.category === '教育') tagClass = 'tag-edu';
+                        
+                        const bounceColor = log.bounce_rate > 0.5 ? 'var(--danger-color)' : 'var(--success-color)';
+                        
+                        tbody.innerHTML += `
+                            <tr>
+                                <td style="font-family: monospace; font-weight: 600;">${log.reader_id}</td>
+                                <td>${log.content_title}</td>
+                                <td><span class="tag ${tagClass}">${log.category}</span></td>
+                                <td>${log.duration_seconds} 秒</td>
+                                <td style="color: ${bounceColor}; font-weight: 500;">${(log.bounce_rate * 100).toFixed(1)}%</td>
+                                <td>${log.visit_time}</td>
+                            </tr>
+                        `;
+                    });
+                }
+                
+                // 渲染分页
+                pagin.innerHTML = '';
+                const pages = res.pagination.pages;
+                if (pages > 1) {
+                    // 上一页
+                    const prevDisabled = currentPage === 1 ? 'disabled' : '';
+                    pagin.innerHTML += `<span class="page-btn ${prevDisabled}" onclick="${currentPage > 1 ? `fetchLogs(${currentPage - 1})` : ''}">&lt; 上一页</span>`;
+                    
+                    // 页码
+                    for (let i = 1; i <= pages; i++) {
+                        const activeClass = currentPage === i ? 'active' : '';
+                        pagin.innerHTML += `<span class="page-btn ${activeClass}" onclick="fetchLogs(${i})">${i}</span>`;
+                    }
+                    
+                    // 下一页
+                    const nextDisabled = currentPage === pages ? 'disabled' : '';
+                    pagin.innerHTML += `<span class="page-btn ${nextDisabled}" onclick="${currentPage < pages ? `fetchLogs(${currentPage + 1})` : ''}">下一页 &gt;</span>`;
+                }
+            }
+        });
+    }
+
+    // 初次加载与搜索按钮事件
+    document.addEventListener("DOMContentLoaded", () => fetchLogs(1));
+    document.getElementById('btn-search').addEventListener('click', () => fetchLogs(1));
+    document.getElementById('search-input').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') fetchLogs(1);
+    });
+
+    // 录入模态框交互
+    const addModal = document.getElementById('add-log-modal');
+    const openAddBtn = document.getElementById('btn-open-add-modal');
+    const closeAddBtn = document.getElementById('btn-close-add-modal');
+    const cancelAddBtn = document.getElementById('btn-cancel-add');
+    const addForm = document.getElementById('add-log-form');
+
+    function toggleAddModal(show) {
+        addModal.style.display = show ? 'flex' : 'none';
+        if (show) {
+            addForm.reset();
+            document.getElementById('add-alert').style.display = 'none';
+        }
+    }
+
+    openAddBtn.addEventListener('click', () => toggleAddModal(true));
+    closeAddBtn.addEventListener('click', () => toggleAddModal(false));
+    cancelAddBtn.addEventListener('click', () => toggleAddModal(false));
+
+    addForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const readerId = document.getElementById('input-reader-id').value.trim();
+        const contentTitle = document.getElementById('input-content-title').value.trim();
+        const category = document.getElementById('select-category').value;
+        const duration = document.getElementById('input-duration').value;
+        const bounce = document.getElementById('input-bounce').value;
+        
+        const submitBtn = document.getElementById('btn-submit-add');
+        const alertBox = document.getElementById('add-alert');
+        const logsAlert = document.getElementById('logs-alert');
+        
+        submitBtn.disabled = true;
+        submitBtn.textContent = '正在提交中...';
+        
+        fetch('/api/logs/add', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                reader_id: readerId,
+                content_title: contentTitle,
+                category: category,
+                duration_seconds: duration,
+                bounce_rate: bounce
+            })
+        })
+        .then(res => res.json().then(data => ({status: res.status, body: data})))
+        .then(res => {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '确认提交入库';
+            
+            if (res.status === 200 && res.body.status === 'success') {
+                toggleAddModal(false);
+                // 显示页面级成功提示
+                logsAlert.className = 'alert alert-success';
+                logsAlert.textContent = res.body.message;
+                logsAlert.style.display = 'flex';
+                setTimeout(() => logsAlert.style.display = 'none', 3000);
+                
+                fetchLogs(1); // 重新加载第一页
+            } else {
+                alertBox.className = 'alert alert-error';
+                alertBox.textContent = res.body.message || '录入失败，请确认填写参数无误';
+                alertBox.style.display = 'flex';
+            }
+        })
+        .catch(err => {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '确认提交入库';
+            alertBox.className = 'alert alert-error';
+            alertBox.textContent = '网络交互异常，无法添加数据';
+            alertBox.style.display = 'flex';
+        });
+    });
+</script>
+{% endblock %}

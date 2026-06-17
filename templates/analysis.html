@@ -1,0 +1,82 @@
+{% extends "layout.html" %}
+
+{% block title %}分析报告详情{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">{{ report.report_name }}</h1>
+        <p style="font-size: 0.875rem; color: var(--text-muted); margin-top: 0.25rem;">
+            报告流水标识: REPORT-{{ report.id }} | 引擎诊断生成时间: {{ report.generation_time }}
+        </p>
+    </div>
+    <div style="display: flex; gap: 0.75rem;">
+        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary" style="width: auto;">
+            返回看板
+        </a>
+        <a href="{{ url_for('export_report_json', report_id=report.id) }}" class="btn btn-secondary" style="width: auto; gap: 0.35rem;">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="16" height="16">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            导出 JSON 归档
+        </a>
+        <button onclick="window.print()" class="btn" style="width: auto; gap: 0.35rem;">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="16" height="16">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            打印报告视图
+        </button>
+    </div>
+</div>
+
+<div class="card" style="border-top: 4px solid var(--primary-color);">
+    <div class="card-body">
+        <!-- 兴趣标签 -->
+        <div style="margin-bottom: 2.5rem;">
+            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 1rem; border-left: 4px solid var(--primary-color); padding-left: 0.75rem; color: var(--text-main);">
+                读者核心兴趣画像标签
+            </h3>
+            <div style="background-color: #f8fafc; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+                {% for tag in report.interest_tags %}
+                <span class="tag tag-tech" style="font-size: 0.95rem; padding: 0.4rem 1rem; margin-right: 0.5rem; margin-bottom: 0;"># {{ tag }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        
+        <!-- 情绪倾向 -->
+        <div style="margin-bottom: 2.5rem;">
+            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 1rem; border-left: 4px solid var(--success-color); padding-left: 0.75rem; color: var(--text-main);">
+                读者情绪倾向与阅读偏好
+            </h3>
+            <div style="background-color: var(--success-bg); border: 1px solid #a7f3d0; color: #065f46; padding: 1.25rem; border-radius: var(--radius-md); font-weight: 600; display: flex; align-items: center; gap: 0.5rem;">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="20" height="20" style="flex-shrink:0;">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>{{ report.emotion_tendency }}</span>
+            </div>
+        </div>
+        
+        <!-- 服务优化建议 -->
+        <div>
+            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 1rem; border-left: 4px solid var(--warning-color); padding-left: 0.75rem; color: var(--text-main);">
+                AIGC 运营决策辅助与改进建议
+            </h3>
+            <ul class="list-group" style="background-color: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden;">
+                {% for suggestion in report.optimization_suggestions %}
+                <li class="list-group-item" style="padding: 1.5rem; border-bottom: 1px solid var(--border-color);">
+                    <div style="display: flex; gap: 1rem; align-items: flex-start;">
+                        <span style="background-color: #fef3c7; color: #d97706; font-size: 0.825rem; font-weight: 700; padding: 0.25rem 0.6rem; border-radius: var(--radius-sm); text-transform: uppercase; flex-shrink: 0; margin-top: 0.2rem;">
+                            建议项 {{ loop.index }}
+                        </span>
+                        <span style="font-size: 0.975rem; line-height: 1.7; color: var(--text-main); font-weight: 500;">
+                            {{ suggestion }}
+                        </span>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        
+    </div>
+</div>
+{% endblock %}
